@@ -62,7 +62,7 @@ False negatives (missed fraud) and false positives (blocked legitimate transacti
 ## Quick Start
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/credit-card-fraud-detector.git
+git clone https://github.com/ayondey47/credit-card-fraud-detector.git
 cd credit-card-fraud-detector
 pip install -r requirements.txt
 streamlit run app.py
