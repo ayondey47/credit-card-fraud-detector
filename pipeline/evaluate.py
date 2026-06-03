@@ -22,7 +22,7 @@ def cost_matrix(
     Returns:
         Dict with counts, per-category costs, catch rate, and false positive rate.
     """
-    cm = confusion_matrix(y_true, y_pred)
+    cm = confusion_matrix(y_true, y_pred, labels=[0, 1])
     tn, fp, fn, tp = cm.ravel()
     return {
         'tn': int(tn), 'fp': int(fp), 'fn': int(fn), 'tp': int(tp),

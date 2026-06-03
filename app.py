@@ -1,8 +1,10 @@
+import io
 import streamlit as st
 import pandas as pd
 import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
+import shap
 
 from pipeline.data_loader import generate_synthetic, load_csv
 from pipeline.features import engineer
@@ -34,7 +36,7 @@ def get_trained_model():
 @st.cache_data
 def run_pipeline(_artifacts: dict, df_json: str, threshold: float) -> pd.DataFrame:
     """Run full pipeline. Accepts serialized df to make caching work."""
-    df = pd.read_json(df_json)
+    df = pd.read_json(io.StringIO(df_json))
     df = engineer(
         df,
         fit=False,
@@ -43,6 +45,34 @@ def run_pipeline(_artifacts: dict, df_json: str, threshold: float) -> pd.DataFra
     )
     df = score(df)
     return predict(df, _artifacts, threshold=threshold)
+
+
+@st.cache_data
+def shap_importance(_artifacts: dict, df_json: str) -> pd.DataFrame:
+    """Compute mean-absolute SHAP per feature. Cached independently of threshold."""
+    rf = _artifacts['rf']
+    df = pd.read_json(io.StringIO(df_json))
+    df = engineer(
+        df,
+        fit=False,
+        amount_mean=_artifacts['amount_mean'],
+        amount_std=_artifacts['amount_std'],
+    )
+    df = score(df)
+    X = df[FEATURE_COLS].fillna(0)
+    explainer = shap.TreeExplainer(rf)
+    shap_vals = explainer.shap_values(X)
+    if isinstance(shap_vals, list) and len(shap_vals) == 2:
+        sv = np.array(shap_vals[1])
+    elif isinstance(shap_vals, np.ndarray) and shap_vals.ndim == 3:
+        sv = shap_vals[:, :, 1]
+    else:
+        sv = np.array(shap_vals)
+    mean_abs = np.abs(sv).mean(axis=0)
+    return pd.DataFrame({
+        'feature': [FEATURE_HUMAN.get(f, f) for f in FEATURE_COLS],
+        'mean_abs_shap': mean_abs,
+    }).sort_values('mean_abs_shap', ascending=True)
 
 
 def fmt_reasons(codes: list) -> str:
@@ -148,24 +178,7 @@ with col_r:
 # ── SHAP feature importance ───────────────────────────────────────────────────
 
 st.subheader("Top Risk Drivers (SHAP — mean absolute impact)")
-import shap
-
-rf = artifacts['rf']
-X = result[FEATURE_COLS].fillna(0)
-explainer = shap.TreeExplainer(rf)
-shap_vals = explainer.shap_values(X)
-if isinstance(shap_vals, list) and len(shap_vals) == 2:
-    sv_fraud = np.array(shap_vals[1])
-elif isinstance(shap_vals, np.ndarray) and shap_vals.ndim == 3:
-    sv_fraud = shap_vals[:, :, 1]
-else:
-    sv_fraud = np.array(shap_vals)
-
-mean_abs = np.abs(sv_fraud).mean(axis=0)
-shap_df = pd.DataFrame({
-    'feature': [FEATURE_HUMAN.get(f, f) for f in FEATURE_COLS],
-    'mean_abs_shap': mean_abs,
-}).sort_values('mean_abs_shap', ascending=True)
+shap_df = shap_importance(artifacts, df_raw.to_json())
 
 fig_s = px.bar(
     shap_df, x='mean_abs_shap', y='feature', orientation='h',
