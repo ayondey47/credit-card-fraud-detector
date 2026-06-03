@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+data/kaggle/
+*.xlsx
+.DS_Store
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+.ipynb_checkpoints/
